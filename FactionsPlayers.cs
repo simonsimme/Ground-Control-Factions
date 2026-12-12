@@ -46,6 +46,9 @@ internal static class FactionsPlayers
 
     private static bool registered;
 
+    /// <summary>Host: the connected guests that said hello.</summary>
+    internal static IEnumerable<INetworkPlayer> ModdedGuestList => ModdedGuests;
+
     /// <summary>Teaches Mirage the hello. Once, at plugin load.</summary>
     internal static void Initialize()
     {
@@ -153,6 +156,7 @@ internal static class FactionsPlayers
     private static void OnHello(INetworkPlayer guest, FactionsHello hello)
     {
         ModdedGuests.Add(guest);
+        FactionsDiplomacy.SendAll(guest);
     }
 
     /// <summary>Every player of a knocked-out faction who is not flying becomes a spectator. One still

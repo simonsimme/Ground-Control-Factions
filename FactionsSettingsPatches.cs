@@ -124,7 +124,10 @@ internal static class FactionsSettingsPatches
         HorizontalLayoutGroup pageLayout = page.AddComponent<HorizontalLayoutGroup>();
         pageLayout.childAlignment = TextAnchor.UpperLeft;
         pageLayout.childControlWidth = false;
-        pageLayout.childControlHeight = true;
+
+        // Each column keeps its own ContentSizeFitter: a controlled height is clamped to the page,
+        // and ten alliance rows then spill over the column's title.
+        pageLayout.childControlHeight = false;
         pageLayout.childForceExpandWidth = false;
         pageLayout.childForceExpandHeight = false;
         LayoutElement pageSize = page.AddComponent<LayoutElement>();
@@ -132,28 +135,36 @@ internal static class FactionsSettingsPatches
         fit.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
         fit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        Transform column = Object.Instantiate(columnTemplate.gameObject, page.transform).transform;
-        column.name = "GroundControlFactions Column";
-        Object.DestroyImmediate(column.GetComponent<MissionSettingsTab>());
-        Object.DestroyImmediate(column.GetComponent<ContentSizeFitter>());
-        for (int i = column.childCount - 1; i >= 0; i--)
+        Transform AddColumn(string title)
         {
-            Transform child = column.GetChild(i);
-            if (child.name == "Title")
+            Transform column = Object.Instantiate(columnTemplate.gameObject, page.transform).transform;
+            column.name = "GroundControlFactions " + title;
+            Object.DestroyImmediate(column.GetComponent<MissionSettingsTab>());
+            ContentSizeFitter columnFit = column.GetComponent<ContentSizeFitter>() ?? column.gameObject.AddComponent<ContentSizeFitter>();
+            columnFit.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            for (int i = column.childCount - 1; i >= 0; i--)
             {
-                child.GetComponent<TextMeshProUGUI>().text = "Factions";
+                Transform child = column.GetChild(i);
+                if (child.name == "Title")
+                {
+                    child.GetComponent<TextMeshProUGUI>().text = title;
+                }
+                else
+                {
+                    Object.DestroyImmediate(child.gameObject);
+                }
             }
-            else
+
+            Transform box = Object.Instantiate(boxTemplate.gameObject, column).transform;
+            for (int i = box.childCount - 1; i >= 0; i--)
             {
-                Object.DestroyImmediate(child.gameObject);
+                Object.DestroyImmediate(box.GetChild(i).gameObject);
             }
+
+            return box;
         }
 
-        Transform box = Object.Instantiate(boxTemplate.gameObject, column).transform;
-        for (int i = box.childCount - 1; i >= 0; i--)
-        {
-            Object.DestroyImmediate(box.GetChild(i).gameObject);
-        }
+        Transform box = AddColumn("Factions");
 
         Mission? Edited()
         {
@@ -177,6 +188,7 @@ internal static class FactionsSettingsPatches
                 {
                     FactionsService.SetRequestedCount(mission, value);
                     RefreshFactionTabs(mission);
+                    refreshers.ForEach(r => r());
                 }
             },
             value => value == FactionsService.MinFactions ? "2 (stock)" : value.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -234,6 +246,51 @@ internal static class FactionsSettingsPatches
                 }
             },
             value => value == 0 ? "Off (mission)" : "On: all neutral, random starts");
+        AddPageSlider(
+            refreshers,
+            box,
+            sliderTemplate,
+            "Diplomacy",
+            "On: factions may ally in the match. Type !ally <faction> in chat to offer or accept (both sides must agree), !break <faction> to end it, !diplo to list. Allies do not fight and win together. With GC RTS there is a DIPLOMACY window too.",
+            0,
+            1,
+            () => FactionsDiplomacy.IsOn(Edited()) ? 1 : 0,
+            value =>
+            {
+                Mission? mission = Edited();
+                if (mission != null)
+                {
+                    FactionsUnitCapPatches.WriteTag(mission, FactionsDiplomacy.DiplomacyTagPrefix, value);
+                }
+            },
+            value => value == 0 ? "Off" : "On: !ally in chat");
+
+        // One row per faction the count asks for: factions on the same team start allied.
+        Transform teamsBox = AddColumn("Starting Alliances");
+        for (int i = 0; i < FactionsService.MaxFactions; i++)
+        {
+            string name = FactionsService.NameAt(i);
+            int index = i;
+            GameObject teamRow = AddPageSlider(
+                refreshers,
+                teamsBox,
+                sliderTemplate,
+                name,
+                "Factions on the same team start the match allied. Without Diplomacy the teams are fixed; with it they can be broken and new treaties made.",
+                0,
+                FactionsDiplomacy.MaxTeams,
+                () => FactionsDiplomacy.TeamOf(Edited(), name),
+                value =>
+                {
+                    Mission? mission = Edited();
+                    if (mission != null)
+                    {
+                        FactionsUnitCapPatches.WriteTag(mission, FactionsDiplomacy.TeamTagPrefix(name), value);
+                    }
+                },
+                value => value == 0 ? "No alliance" : $"Team {value}");
+            refreshers.Add(() => teamRow.SetActive(index < FactionsService.RequestedCount(Edited())));
+        }
 
         // A copy of Close, right of it; right of GC RTS's own button (200 wide, 120 out) when GC is in.
         GameObject copy = Object.Instantiate(___closeButton.gameObject, ___closeButton.transform.parent);
@@ -291,7 +348,7 @@ internal static class FactionsSettingsPatches
         Show(false);
     }
 
-    private static void AddPageSlider(List<System.Action> refreshers, Transform box, Slider template, string title, string hover, int min, int max, System.Func<int> read, System.Action<int> write, System.Func<int, string> format)
+    private static GameObject AddPageSlider(List<System.Action> refreshers, Transform box, Slider template, string title, string hover, int min, int max, System.Func<int> read, System.Action<int> write, System.Func<int, string> format)
     {
         GameObject row = Object.Instantiate(template.gameObject, box);
         row.name = "GroundControlFactions " + title;
@@ -336,6 +393,7 @@ internal static class FactionsSettingsPatches
                 value.text = format(current);
             }
         });
+        return row;
     }
 
     [HarmonyPatch(typeof(MissionSettingsTab), "Awake")]

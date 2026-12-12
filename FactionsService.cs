@@ -140,6 +140,7 @@ internal static class FactionsService
     {
         Eliminated.Clear();
         NoBaseSince.Clear();
+        FactionsDiplomacy.Reset();
         dealt = false;
         nextRuleAt = 0f;
     }
@@ -166,6 +167,12 @@ internal static class FactionsService
         }
 
         return name;
+    }
+
+    /// <summary>Faction <paramref name="index"/> in leaderboard order: the stock two, then the extras.</summary>
+    internal static string NameAt(int index)
+    {
+        return index == 0 ? FactionHelper.Boscali : index == 1 ? FactionHelper.Primeva : Extras[index - MinFactions].Name;
     }
 
     /// <summary>The count the mission asks for, before the base cap.</summary>
@@ -302,7 +309,12 @@ internal static class FactionsService
             return;
         }
 
+#if SERVER_BUILD
+        // Server build (-p:ServerBuild=true): every mission in the rotation asks for the most, whatever its tag.
+        int asked = MaxFactions;
+#else
         int asked = RequestedCount(mission);
+#endif
         int bases = CountBases(mission);
         if (RandomBases(mission))
         {
@@ -426,6 +438,7 @@ internal static class FactionsService
         ok &= RequestedCount(mission) == 5 && mission.missionSettings.Tags.Count == 1;
         SetRequestedCount(mission, MinFactions);
         ok &= mission.missionSettings.Tags.Count == 0;
+        ok &= FactionsDiplomacy.SelfCheck();
         if (!ok)
         {
             FactionsPlugin.Log.LogError("Ground Control Factions self-check failed.");
@@ -450,27 +463,37 @@ internal static class FactionsService
 
         FactionsPlugin.Log.LogInfo($"{hq.faction.factionName} {reason}: out of the match.");
         FactionsApi.Announce?.Invoke($"{hq.faction.factionName.ToUpperInvariant()} IS OUT OF THE WAR");
-        FactionHQ? last = null;
-        int alive = 0;
+        return CheckVictory();
+    }
+
+    /// <summary>Host: ends the match when one faction is left, or only allies (they win together).</summary>
+    internal static bool CheckVictory()
+    {
+        List<FactionHQ> alive = new();
         foreach (FactionHQ other in FactionRegistry.GetAllHQs())
         {
             if (IsContender(other))
             {
-                alive++;
-                last = other;
+                alive.Add(other);
             }
         }
 
-        if (alive > 1 || last == null)
+        if (alive.Count == 0 || (alive.Count > 1 && !FactionsDiplomacy.AllAllied(alive)))
         {
             return false;
         }
 
-        FactionsPlugin.Log.LogInfo($"{last.faction.factionName} is the last faction standing.");
+        string winners = string.Join(" and ", alive.ConvertAll(h => h.faction.factionName));
+        FactionsPlugin.Log.LogInfo(alive.Count == 1 ? $"{winners} is the last faction standing." : $"{winners} win together.");
+        if (alive.Count > 1)
+        {
+            FactionsApi.Announce?.Invoke($"{winners.ToUpperInvariant()} WIN TOGETHER");
+        }
+
         Declaring = true;
         try
         {
-            last.DeclareEndGame(EndType.Victory);
+            alive[0].DeclareEndGame(EndType.Victory);
         }
         finally
         {

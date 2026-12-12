@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0.6
+
+### Added
+
+- Diplomacy (GC Factions Settings, off by default), with treaties the other side must sign: Treaty of Alliance (no fighting, no capturing, shared victory), Non-Aggression Pact for 5 to 30 minutes that cannot be broken, and Declaration of War on an ally. Any treaty can carry a tribute.
+- With Ground Control RTS: treaties are documents. Write on them, draw anywhere on the page, sign with the mouse; the other side reads them and signs or tears them up.
+- Give funds to another faction at once: the `$` button on its row in the DIPLOMACY window (with Ground Control RTS), or `!give <faction> <millions>`.
+- Chat commands for the same: `!ally`, `!pact`, `!decline`, `!war`, `!give`, `!diplo`.
+- Allies share vision: a contact one ally spots is tracked by every ally.
+- A minute before a non-aggression pact runs out, everyone is told in chat.
+- Starting Alliances: pick a team for each faction before the match; the list follows the Factions count.
+
 ## 1.0.0.5
 
 ### Added

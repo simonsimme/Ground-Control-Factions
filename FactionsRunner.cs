@@ -10,5 +10,6 @@ internal sealed class FactionsRunner : MonoBehaviour
     {
         FactionsService.Tick();
         FactionsPlayers.Tick();
+        FactionsDiplomacy.Tick();
     }
 }

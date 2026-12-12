@@ -46,6 +46,38 @@ joins Boscali and Primeva, and is told so in chat.
 - A faction that holds no base for 30 seconds is out, and the last faction standing wins. A mission
   objective that defeats a faction knocks that faction out instead of ending the match.
 
+## Diplomacy
+
+Off by default. Turn it on with **Diplomacy** on the GC Factions Settings page (Customize Mission).
+
+Diplomacy is done with treaties. The other side must sign them:
+
+- **Treaty of Alliance**: allies' units do not target or capture each other, the AI leaves allied
+  bases alone, allies share vision (what one spots, all can target), and when only allies are left
+  they win together.
+- **Non-Aggression Pact** for 5 to 30 minutes: no fighting and no capturing between the two. It
+  **cannot be broken** before it runs out. Everyone is warned a minute before it ends.
+- **Declaration of War**: ends an alliance at once. You need no signature from the other side, but
+  you cannot declare war while a pact binds you.
+- Any treaty may carry a **tribute**, paid to the signer when they sign.
+- Or just **give** funds, no signature needed: the `$` button on a faction's row, or `!give <faction> <millions>`.
+- A faction nobody plays answers at once (it refuses an alliance that would end the war there and
+  then). Unsigned offers lapse after three minutes.
+
+**With Ground Control RTS** the command bar's **DIPLOMACY** button opens the list of factions and
+your archive of treaties. Draft a treaty and it opens as a document: pick the clauses, write
+whatever you like on it, take up the pen and draw anywhere on the page in black, blue or red, then
+sign it with the mouse and seal it. The other side sees it exactly as you made it and signs it with
+their own hand, or tears it up.
+
+**Without it**, type in chat: `!ally <faction>` and `!pact <faction> [minutes]` offer or sign,
+`!decline <faction>` tears up their offer, `!war <faction>` declares war on an ally (or withdraws
+your offer), `!diplo` lists where you stand.
+
+- **Starting Alliances** (same page) lists every faction the Factions count asks for; put any of
+  them on Team 1 to 5, and factions on the same team start allied. Without Diplomacy the teams are fixed.
+- Guests need the mod to see an allied win as a win; without it, it shows as a defeat.
+
 ## With Ground Control RTS
 
 Ground Control's AI commander plays every faction nobody plays, each faction handed a base gets a

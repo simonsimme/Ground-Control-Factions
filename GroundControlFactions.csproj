@@ -9,7 +9,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>GroundControlFactions</AssemblyName>
     <RootNamespace>GroundControlFactions</RootNamespace>
-    <Version>1.0.0.5</Version>
+    <Version>1.0.0.6</Version>
     <EnableSourceLink>false</EnableSourceLink>
     <AnalysisLevel>latest-all</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
@@ -19,6 +19,11 @@
     <GameDir Condition="'$(GameDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Nuclear Option</GameDir>
     <Managed>$(GameDir)\NuclearOption_Data\Managed</Managed>
     <PluginInstallDir>$(GameDir)\BepInEx\plugins\GroundControlFactions</PluginInstallDir>
+  </PropertyGroup>
+
+  <!-- Dedicated-server build: -p:ServerBuild=true makes every match ask for ten factions. -->
+  <PropertyGroup Condition="'$(ServerBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);SERVER_BUILD</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
