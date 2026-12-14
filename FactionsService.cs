@@ -764,7 +764,6 @@ internal static class FactionsService
         FactionsPlugin.Log.LogWarning($"No open ground for {hq.faction.factionName}'s depot at {Label(airbase)}.");
     }
 
-    // ponytail: five-point flatness probe, not GC's footprint check; good enough for one depot per base.
     private static bool TryOpenGround(Vector3 spot, out Vector3 ground)
     {
         ground = default;

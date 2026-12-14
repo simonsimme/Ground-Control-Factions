@@ -292,6 +292,17 @@ internal static class FactionsSettingsPatches
             refreshers.Add(() => teamRow.SetActive(index < FactionsService.RequestedCount(Edited())));
         }
 
+        // Rows shown or hidden while the page is open: the box, its column and the page each fit
+        // their own size, and a group that does not control a child's size reads its old one, so a
+        // single rebuild leaves the outer boxes a step behind. Rebuild from the box outward.
+        refreshers.Add(() =>
+        {
+            for (Transform? at = teamsBox; at != null && at != row.parent; at = at.parent)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate((RectTransform)at);
+            }
+        });
+
         // A copy of Close, right of it; right of GC RTS's own button (200 wide, 120 out) when GC is in.
         GameObject copy = Object.Instantiate(___closeButton.gameObject, ___closeButton.transform.parent);
         copy.name = "GroundControlFactionsButton";

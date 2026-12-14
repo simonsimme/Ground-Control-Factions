@@ -89,7 +89,6 @@ internal static class FactionsUnitCapPatches
         return count >= FactionsApi.ShareOf(Caps[mode - 1]);
     }
 
-    // ponytail: checked once per deploy tick, so one tick of DeployVehicles (one per vehicle type)
     // can overshoot by a few; count per spawn in TrySpawnVehicle if that ever matters.
     [HarmonyPatch(typeof(FactionHQ), "DeployAIAircraft")]
     [HarmonyPatch(typeof(FactionHQ), "DeployVehicles")]

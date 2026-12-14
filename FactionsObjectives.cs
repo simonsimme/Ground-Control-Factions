@@ -38,7 +38,6 @@ internal static class FactionsObjectives
             return;
         }
 
-        // ponytail: bases are read once here; a custom airbase that spawns later is not a target.
         List<SavedAirbase> bases = new();
         foreach (Airbase airbase in FactionRegistry.airbaseLookup.Values)
         {

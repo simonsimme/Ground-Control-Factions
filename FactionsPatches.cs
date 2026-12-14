@@ -203,9 +203,33 @@ internal static class FactionsPatches
 
     private static Faction? EnemyFaction(Unit? unit)
     {
-        FactionHQ? hq = unit != null ? unit.NetworkHQ : null;
-        return FactionsApi.IsMultiFaction && hq != null && hq.faction != null
-            && DynamicMap.GetFactionMode(hq) == FactionMode.Enemy ? hq.faction : null;
+        return OtherFaction(unit != null ? unit.NetworkHQ : null);
+    }
+
+    /// <summary>A faction's own colours, for an enemy, an ally or the local player's own faction
+    /// (instead of the theme's blue). Null for the neutral.</summary>
+    private static Faction? OtherFaction(FactionHQ? hq)
+    {
+        if (!FactionsApi.IsMultiFaction || hq == null || hq.faction == null)
+        {
+            return null;
+        }
+
+        FactionMode mode = DynamicMap.GetFactionMode(hq);
+        return mode == FactionMode.Enemy || mode == FactionMode.Friendly ? hq.faction : null;
+    }
+
+    // An airbase on the spawn map wears its owner's colour, one's own included, not the theme's blue.
+    [HarmonyPatch(typeof(AirbaseMapIcon), "GetColor")]
+    [HarmonyPostfix]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
+    private static void AirbaseIconColorPostfix(AirbaseMapIcon __instance, bool ___isSelected, ref Color __result)
+    {
+        if (!___isSelected && __instance.airbase != null && __instance.airbase.AnyHangarsAvailable()
+            && OtherFaction(__instance.airbase.CurrentHQ) is Faction faction)
+        {
+            __result = faction.color;
+        }
     }
 
     /// <summary>The kill feed and other messages paint every enemy "hostile"; like the map icons,
@@ -215,9 +239,9 @@ internal static class FactionsPatches
     [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
     private static void MessageColorPostfix(FactionHQ hq, ref Color __result)
     {
-        if (FactionsApi.IsMultiFaction && hq != null && hq.faction != null && DynamicMap.GetFactionMode(hq) == FactionMode.Enemy)
+        if (OtherFaction(hq) is Faction faction)
         {
-            __result = hq.faction.color;
+            __result = faction.color;
         }
     }
 

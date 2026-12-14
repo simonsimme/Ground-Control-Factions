@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0.7
+
+### Added
+
+- Starting teammates spawn at each other's airbases and share GC's pings.
+- Allies show as friendly on the map and HUD.
+- Overflow (`!overflow <millions|off>`, GC's OVERFLOW toggle): funds over a threshold go to your poorest allies.
+- Your own faction and your allies show in their own colours (map, kill feed), and spawn-map airbases wear their owner's colour.
+
+### Changed
+
+- Once war is declared, radar sharing and teammate spawning stop at once, before the fighting starts.
+
+### Fixed
+
+- GC Factions Settings page resizes properly when rows are shown or hidden.
+
 ## 1.0.0.6
 
 ### Added

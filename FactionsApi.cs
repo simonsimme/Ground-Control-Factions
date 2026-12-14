@@ -71,6 +71,16 @@ public static class FactionsApi
         return FactionsDiplomacy.AreAllied(a, b);
     }
 
+    /// <summary>True when two factions started the match on the same team (<c>GC Team</c> tags) and
+    /// are still allied: they share airbases and pings.</summary>
+    /// <param name="a">One faction.</param>
+    /// <param name="b">The other.</param>
+    /// <returns>Whether they are teammates.</returns>
+    public static bool AreTeammates(FactionHQ? a, FactionHQ? b)
+    {
+        return FactionsDiplomacy.AreTeammates(a, b);
+    }
+
     /// <summary>True while <paramref name="from"/> has an offer of alliance open to <paramref name="to"/>.</summary>
     /// <param name="from">The faction offering.</param>
     /// <param name="to">The faction offered.</param>
@@ -134,8 +144,16 @@ public static class FactionsApi
         return FactionsDiplomacy.TreatyField(id, field);
     }
 
+    /// <summary>The faction's overflow threshold: funds over it go to its allies.</summary>
+    /// <param name="hq">The faction.</param>
+    /// <returns>Thousands of dollars; 0 when off.</returns>
+    public static int OverflowOf(FactionHQ? hq)
+    {
+        return FactionsDiplomacy.OverflowOf(hq);
+    }
+
     /// <summary>The local player's faction sends a treaty (kind as in <see cref="TreatyField"/>).</summary>
-    /// <param name="kind">0 alliance, 1 pact, 2 declaration of war, 3 a gift: the tribute is paid at once and no treaty is kept.</param>
+    /// <param name="kind">0 alliance, 1 pact, 2 declaration of war, 3 a gift: the tribute is paid at once and no treaty is kept; 4 overflow: the sender's funds over the tribute (0 off) go to its poorest allies from now on.</param>
     /// <param name="to">The faction it is addressed to.</param>
     /// <param name="minutes">A pact's length.</param>
     /// <param name="tribute">Paid to the signer when signed, in thousands of dollars.</param>

@@ -11,9 +11,9 @@ namespace GroundControlFactions;
 /// RTS hooks in through <see cref="FactionsApi"/> when it is installed too.
 /// </summary>
 #if SERVER_BUILD
-[BepInPlugin(PluginId, "Ground Control Factions (server)", "1.0.0.6")]
+[BepInPlugin(PluginId, "Ground Control Factions (server)", "1.0.0.7")]
 #else
-[BepInPlugin(PluginId, "Ground Control Factions", "1.0.0.6")]
+[BepInPlugin(PluginId, "Ground Control Factions", "1.0.0.7")]
 #endif
 [SuppressMessage("Usage", "CA2243:Attribute string literals should parse correctly", Justification = "A BepInEx plugin GUID is a reverse-DNS name, not a System.Guid.")]
 [SuppressMessage("Design", "CA1001:Types that own disposable fields should be disposable", Justification = "Unity owns a plugin's lifetime; OnDestroy unpatches Harmony.")]

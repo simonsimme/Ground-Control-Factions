@@ -48,7 +48,7 @@ internal static class FactionsDiplomacy
     /// <summary>How long an alliance holds after one side declares war, so both can get ready.</summary>
     private const float WarNoticeSeconds = 300f;
 
-    private const string Help = "Diplomacy: !ally <faction> offers or signs an alliance, !pact <faction> [minutes] a non-aggression pact, !decline <faction> tears up their offer, !war <faction> declares war on an ally (or withdraws your offer), !give <faction> <millions> hands them funds, !diplo lists yours.";
+    private const string Help = "Diplomacy: !ally <faction> offers or signs an alliance, !pact <faction> [minutes] a non-aggression pact, !decline <faction> tears up their offer, !war <faction> declares war on an ally (or withdraws your offer), !give <faction> <millions> hands them funds, !overflow <millions|off> sends your allies whatever you hold over that, !diplo lists yours.";
 
     /// <summary>Allied pairs, by faction name, the lower name first.</summary>
     /// <summary>Test only: launched with <c>-gcfAutoAlly</c>, the AI signs every treaty.</summary>
@@ -70,6 +70,9 @@ internal static class FactionsDiplomacy
 
     private static readonly SortedDictionary<int, Treaty> Treaties = new();
 
+    /// <summary>Per faction: funds over this (thousands) go to its poorest allies. Missing = off.</summary>
+    private static readonly Dictionary<string, int> Overflows = new();
+
     private static readonly char[] Space = { ' ' };
 
     private static MessageHandler? boundClient;
@@ -77,6 +80,7 @@ internal static class FactionsDiplomacy
     private static MessageHandler? boundServer;
 
     private static bool teamsApplied;
+    private static string drawnAlliances = string.Empty;
 
     private static float nextSyncAt;
 
@@ -94,6 +98,9 @@ internal static class FactionsDiplomacy
 
         /// <summary>Not a treaty: the tribute is handed over at once and nothing is kept.</summary>
         Gift = 3,
+
+        /// <summary>Not a treaty: the sender's overflow threshold (tribute, thousands; 0 off).</summary>
+        Overflow = 4,
     }
 
     internal enum Status
@@ -128,9 +135,11 @@ internal static class FactionsDiplomacy
         Pacts.Clear();
         PactsWarned.Clear();
         WarsAt.Clear();
+        Overflows.Clear();
         Treaties.Clear();
         teamsApplied = false;
         aiOfferSent = false;
+        drawnAlliances = string.Empty;
         Enabled = false;
         Version++;
     }
@@ -156,6 +165,25 @@ internal static class FactionsDiplomacy
         return Alliances.Count > 0 && TryKey(a, b, out (string, string) key) && Alliances.Contains(key);
     }
 
+    /// <summary>Allied with no war declared: they share radar. Under a declared war the units stay
+    /// friendly until it starts, but nothing more is shared.</summary>
+    internal static bool AreSharing(FactionHQ? a, FactionHQ? b)
+    {
+        return AreAllied(a, b) && WarSecondsLeft(a, b) <= 0f;
+    }
+
+    /// <summary>Sharing, and on the same starting team: an alliance made in play shares no bases.</summary>
+    internal static bool AreTeammates(FactionHQ? a, FactionHQ? b)
+    {
+        if (a == null || b == null || !AreSharing(a, b))
+        {
+            return false;
+        }
+
+        int team = TeamOf(MissionManager.CurrentMission, a.faction.factionName);
+        return team > 0 && team == TeamOf(MissionManager.CurrentMission, b.faction.factionName);
+    }
+
     internal static bool HasPact(FactionHQ? a, FactionHQ? b)
     {
         return PactSecondsLeft(a, b) > 0f;
@@ -164,7 +192,7 @@ internal static class FactionsDiplomacy
     internal static float PactSecondsLeft(FactionHQ? a, FactionHQ? b)
     {
         return Pacts.Count > 0 && TryKey(a, b, out (string, string) key) && Pacts.TryGetValue(key, out float ends)
-            ? Mathf.Max(0f, ends - Time.realtimeSinceStartup)
+            ? Mathf.Max(0f, ends - Time.time)
             : 0f;
     }
 
@@ -172,7 +200,7 @@ internal static class FactionsDiplomacy
     internal static float WarSecondsLeft(FactionHQ? a, FactionHQ? b)
     {
         return WarsAt.Count > 0 && TryKey(a, b, out (string, string) key) && WarsAt.TryGetValue(key, out float ends)
-            ? Mathf.Max(0f, ends - Time.realtimeSinceStartup)
+            ? Mathf.Max(0f, ends - Time.time)
             : 0f;
     }
 
@@ -204,6 +232,11 @@ internal static class FactionsDiplomacy
         return true;
     }
 
+    internal static int OverflowOf(FactionHQ? hq)
+    {
+        return hq != null && hq.faction != null && Overflows.TryGetValue(hq.faction.factionName, out int thousands) ? thousands : 0;
+    }
+
     internal static int[] TreatyIds()
     {
         return Treaties.Keys.ToArray();
@@ -229,7 +262,7 @@ internal static class FactionsDiplomacy
             "FromSignature" => treaty.FromSignature,
             "ToSignature" => treaty.ToSignature,
             "Status" => (int)treaty.Status,
-            "SecondsLeft" => Mathf.Max(0f, treaty.LapsesAt - Time.realtimeSinceStartup),
+            "SecondsLeft" => Mathf.Max(0f, treaty.LapsesAt - Time.time),
             _ => null,
         };
     }
@@ -245,7 +278,7 @@ internal static class FactionsDiplomacy
 
         Treaty treaty = new()
         {
-            Kind = (Kind)Mathf.Clamp(kind, 0, 3),
+            Kind = (Kind)Mathf.Clamp(kind, 0, 4),
             From = player.HQ.faction.factionName,
             To = to.faction.factionName,
             Minutes = minutes,
@@ -326,7 +359,7 @@ internal static class FactionsDiplomacy
             Changed();
         }
 
-        float now = Time.realtimeSinceStartup;
+        float now = Time.time;
         if (now >= nextSyncAt)
         {
             nextSyncAt = now + ResyncSeconds;
@@ -334,6 +367,8 @@ internal static class FactionsDiplomacy
             {
                 SendState(guest);
             }
+
+            ApplyOverflows();
         }
 
         TestAiOffer();
@@ -433,6 +468,15 @@ internal static class FactionsDiplomacy
                 int thousands = words.Length > 2 && float.TryParse(words[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float millions) ? Mathf.RoundToInt(millions * 1000f) : 0;
                 Run(player, argument, (mine, other) => Propose(mine, new Treaty { Kind = Kind.Gift, To = other.faction.factionName, Tribute = thousands }));
                 return true;
+            case "OVERFLOW":
+                int over = float.TryParse(argument, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float overMillions) ? Mathf.RoundToInt(overMillions * 1000f) : 0;
+                string? overRefusal = player.HQ == null ? "Join a faction first." : SetOverflow(player.HQ, over);
+                if (overRefusal != null)
+                {
+                    Tell(player, overRefusal);
+                }
+
+                return true;
             case "DIPLO":
             case "DIPLOMACY":
                 Tell(player, Describe(player.HQ));
@@ -449,12 +493,14 @@ internal static class FactionsDiplomacy
         Reset();
         Enabled = true;
         Alliances.Add(Key("Primeva", "Boscali"));
-        Pacts[Key("Kharrow", "Cindral")] = Time.realtimeSinceStartup + 600f;
+        Pacts[Key("Kharrow", "Cindral")] = Time.time + 600f;
+        Overflows["Cindral"] = 50000;
         string text = Serialize();
         Reset();
         Parse(text);
         bool ok = Enabled && Alliances.Contains(Key("Boscali", "Primeva")) && Alliances.Count == 1
-            && Pacts.TryGetValue(Key("Cindral", "Kharrow"), out float ends) && ends - Time.realtimeSinceStartup > 590f;
+            && Pacts.TryGetValue(Key("Cindral", "Kharrow"), out float ends) && ends - Time.time > 590f
+            && Overflows.TryGetValue("Cindral", out int overflowBack) && overflowBack == 50000;
 
         NetworkWriter writer = new(4096, false);
         TreatyMessage sent = new() { Id = 7, Kind = 1, From = "Cindral", To = "Kharrow", Minutes = 10, Tribute = 500, Text = "Peace", Ink = new byte[] { 255, 0, 1, 2 }, FromSignature = new byte[] { 255, 1 }, ToSignature = Array.Empty<byte>(), Status = 1, SecondsLeft = 90 };
@@ -499,6 +545,11 @@ internal static class FactionsDiplomacy
     /// <summary>Host: <paramref name="from"/> sends <paramref name="treaty"/>. Null when it went out.</summary>
     private static string? Propose(FactionHQ from, Treaty treaty)
     {
+        if (treaty.Kind == Kind.Overflow)
+        {
+            return SetOverflow(from, treaty.Tribute);
+        }
+
         FactionHQ? to = FactionRegistry.HqFromName(treaty.To);
         string? refusal = CheckParties(from, to);
         if (refusal != null)
@@ -522,7 +573,7 @@ internal static class FactionsDiplomacy
             Kind.Pact when AreAllied(from, to) => $"{me} and {them} are allies already; a pact adds nothing.",
             Kind.Pact when HasPact(from, to) => $"A pact with {them} already runs for {Clock(PactSecondsLeft(from, to))}.",
             Kind.War when !AreAllied(from, to) => $"{me} is not allied with {them}: there is no peace to declare war on.",
-            Kind.War when WarsAt.TryGetValue(Key(me, them), out float warAt) => $"War on {them} is declared already: the alliance ends in {Clock(warAt - Time.realtimeSinceStartup)}.",
+            Kind.War when WarsAt.TryGetValue(Key(me, them), out float warAt) => $"War on {them} is declared already: the alliance ends in {Clock(warAt - Time.time)}.",
             Kind.War when HasPact(from, to) => $"The non-aggression pact with {them} cannot be broken: it runs for {Clock(PactSecondsLeft(from, to))} more.",
             _ when treaty.Kind != Kind.War && Pending(from, to, treaty.Kind) != null => $"{them} has your {Title(treaty.Kind)} on its desk already.",
             _ when Pending(to, from, treaty.Kind) != null => $"{them} has already sent you a {Title(treaty.Kind)}: sign that one.",
@@ -535,11 +586,11 @@ internal static class FactionsDiplomacy
         }
 
         treaty.Id = nextId++;
-        treaty.LapsesAt = Time.realtimeSinceStartup + LapseSeconds;
+        treaty.LapsesAt = Time.time + LapseSeconds;
         Treaties[treaty.Id] = treaty;
         if (treaty.Kind == Kind.War)
         {
-            WarsAt[Key(me, them)] = Time.realtimeSinceStartup + WarNoticeSeconds;
+            WarsAt[Key(me, them)] = Time.time + WarNoticeSeconds;
             treaty.Status = Status.Signed;
             Say($"{me.ToUpperInvariant()} DECLARES WAR ON {them.ToUpperInvariant()}! The alliance holds {Clock(WarNoticeSeconds)} more, then they are at war.");
             FactionsApi.Announce?.Invoke($"{me.ToUpperInvariant()} DECLARES WAR ON {them.ToUpperInvariant()}");
@@ -555,6 +606,63 @@ internal static class FactionsDiplomacy
         }
 
         return null;
+    }
+
+    /// <summary>Host: <paramref name="hq"/>'s funds over <paramref name="thousands"/> go to its allies from now on; 0 stops it.</summary>
+    private static string? SetOverflow(FactionHQ hq, int thousands)
+    {
+        if (hq.faction == null || IsOut(hq))
+        {
+            return "Join a faction first.";
+        }
+
+        string name = hq.faction.factionName;
+        if (thousands <= 0)
+        {
+            Overflows.Remove(name);
+            Say($"{name} keeps its own funds again.");
+        }
+        else
+        {
+            Overflows[name] = Mathf.Min(thousands, 1000000000);
+            Say($"{name} hands its allies whatever it holds over ${thousands / 1000f:0.###}m.");
+        }
+
+        Changed();
+        return null;
+    }
+
+    /// <summary>Host, every few seconds: each faction over its threshold tops up its allies, poorest
+    /// first, to that same figure (so two rich allies never pass money back and forth). What no ally
+    /// has room for stays.</summary>
+    private static void ApplyOverflows()
+    {
+        if (Overflows.Count == 0 || Alliances.Count == 0)
+        {
+            return;
+        }
+
+        List<FactionHQ> hqs = Contenders();
+        foreach (FactionHQ from in hqs)
+        {
+            float threshold = OverflowOf(from) / 1000f;
+            if (threshold <= 0f)
+            {
+                continue;
+            }
+
+            foreach (FactionHQ to in hqs.Where(h => h != from && AreAllied(from, h)).OrderBy(h => h.factionFunds))
+            {
+                float give = Mathf.Min(from.factionFunds - threshold, threshold - to.factionFunds);
+                if (give <= 0f)
+                {
+                    break;
+                }
+
+                from.AddFunds(-give);
+                to.AddFunds(give);
+            }
+        }
     }
 
     /// <summary>Host: <paramref name="from"/> hands <paramref name="to"/> <paramref name="thousands"/> thousand dollars, at once.</summary>
@@ -681,7 +789,7 @@ internal static class FactionsDiplomacy
         }
         else
         {
-            Pacts[Key(treaty.From, name)] = Time.realtimeSinceStartup + (treaty.Minutes * 60f);
+            Pacts[Key(treaty.From, name)] = Time.time + (treaty.Minutes * 60f);
             Say($"{treaty.From} and {name} sign a Non-Aggression Pact{Clauses(treaty)}. Neither may attack the other until it runs out.");
         }
 
@@ -797,7 +905,7 @@ internal static class FactionsDiplomacy
             if (AreAllied(mine, other))
             {
                 lines.Add(WarsAt.TryGetValue(Key(mine.faction.factionName, name), out float warAt)
-                    ? $"{name}: allied, war in {Clock(warAt - Time.realtimeSinceStartup)}"
+                    ? $"{name}: allied, war in {Clock(warAt - Time.time)}"
                     : $"{name}: allied");
             }
             else if (HasPact(mine, other))
@@ -932,7 +1040,7 @@ internal static class FactionsDiplomacy
             text.Append(";+").Append(a).Append('|').Append(b);
         }
 
-        float now = Time.realtimeSinceStartup;
+        float now = Time.time;
         foreach (KeyValuePair<(string, string), float> pact in Pacts)
         {
             text.Append(";~").Append(pact.Key.Item1).Append('|').Append(pact.Key.Item2).Append('|').Append(Mathf.CeilToInt(pact.Value - now));
@@ -943,6 +1051,11 @@ internal static class FactionsDiplomacy
             text.Append(";!").Append(war.Key.Item1).Append('|').Append(war.Key.Item2).Append('|').Append(Mathf.CeilToInt(war.Value - now));
         }
 
+        foreach (KeyValuePair<string, int> overflow in Overflows)
+        {
+            text.Append(";$").Append(overflow.Key).Append('|').Append(overflow.Value);
+        }
+
         return text.ToString();
     }
 
@@ -951,6 +1064,7 @@ internal static class FactionsDiplomacy
         Alliances.Clear();
         Pacts.Clear();
         WarsAt.Clear();
+        Overflows.Clear();
         string[] parts = text.Split(';');
         Enabled = parts[0] == "1";
         for (int i = 1; i < parts.Length; i++)
@@ -962,11 +1076,15 @@ internal static class FactionsDiplomacy
             }
             else if (parts[i][0] == '~' && names.Length == 3 && int.TryParse(names[2], out int seconds))
             {
-                Pacts[Key(names[0], names[1])] = Time.realtimeSinceStartup + seconds;
+                Pacts[Key(names[0], names[1])] = Time.time + seconds;
             }
             else if (parts[i][0] == '!' && names.Length == 3 && int.TryParse(names[2], out int warSeconds))
             {
-                WarsAt[Key(names[0], names[1])] = Time.realtimeSinceStartup + warSeconds;
+                WarsAt[Key(names[0], names[1])] = Time.time + warSeconds;
+            }
+            else if (parts[i][0] == '$' && names.Length == 2 && int.TryParse(names[1], out int overflow))
+            {
+                Overflows[names[0]] = overflow;
             }
         }
     }
@@ -1019,7 +1137,7 @@ internal static class FactionsDiplomacy
             FromSignature = message.FromSignature,
             ToSignature = message.ToSignature,
             Status = (Status)message.Status,
-            LapsesAt = Time.realtimeSinceStartup + message.SecondsLeft,
+            LapsesAt = Time.time + message.SecondsLeft,
         };
         Version++;
     }
@@ -1035,7 +1153,7 @@ internal static class FactionsDiplomacy
         string? refusal = message.Id == 0
             ? Propose(player.HQ, new Treaty
             {
-                Kind = (Kind)Mathf.Clamp(message.Kind, 0, 3),
+                Kind = (Kind)Mathf.Clamp(message.Kind, 0, 4),
                 To = message.To ?? string.Empty,
                 Minutes = message.Minutes,
                 Tribute = message.Tribute,
@@ -1065,7 +1183,7 @@ internal static class FactionsDiplomacy
             FromSignature = treaty.FromSignature,
             ToSignature = treaty.ToSignature,
             Status = (byte)treaty.Status,
-            SecondsLeft = Mathf.CeilToInt(Mathf.Max(0f, treaty.LapsesAt - Time.realtimeSinceStartup)),
+            SecondsLeft = Mathf.CeilToInt(Mathf.Max(0f, treaty.LapsesAt - Time.time)),
         };
     }
 
@@ -1106,6 +1224,7 @@ internal static class FactionsDiplomacy
 
     private static void Forget()
     {
+        RedrawMap();
         if (!Any)
         {
             return;
@@ -1129,6 +1248,30 @@ internal static class FactionsDiplomacy
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>Allies show as friends on the local map: when the alliances change, recolour every
+    private static void RedrawMap()
+    {
+        // Declared wars are in the key too: a teammate's airbases leave the map when war is declared.
+        string now = string.Join(";", Alliances.Select(p => p.Item1 + "+" + p.Item2).Concat(WarsAt.Keys.Select(p => p.Item1 + "!" + p.Item2)).OrderBy(s => s, StringComparer.Ordinal));
+        DynamicMap? map = SceneSingleton<DynamicMap>.i;
+        if (now == drawnAlliances || map == null)
+        {
+            return;
+        }
+
+        drawnAlliances = now;
+        foreach (Unit unit in UnitRegistry.allUnits.ToList())
+        {
+            map.UpdateUnitFaction(unit);
+        }
+
+        FactionsDiplomacyPatches.ShowAllies(map, map.HQ);
+        if (map.HQ != null)
+        {
+            map.RefreshAirbases();
         }
     }
 
