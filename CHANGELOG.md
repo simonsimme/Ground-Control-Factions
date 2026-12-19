@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0.8
+
+### Added
+
+- Team base rows (`GC Team Bases A, B, C` map tag): starting teammates are dealt bases side by side.
+
+### Changed
+
+- Works with the Unity 6 game update and the 2026-12-18 bugfix patch.
+
+### Fixed
+
+- An ally's ground vehicles no longer capture your buildings.
+- A captured or dealt building is no longer targeted by its new owner's allies or by its new owner's launchers and ships.
+
 ## 1.0.0.7
 
 ### Added

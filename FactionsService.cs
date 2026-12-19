@@ -35,6 +35,9 @@ internal static class FactionsService
     /// <summary>"GC Random Bases 1": see <see cref="FactionsRandomBases"/>.</summary>
     internal const string RandomBasesTagPrefix = "GC Random Bases ";
 
+    /// <summary>A team row: "GC Team Bases A, B, C", airbase unique names in the order a team fills them (<see cref="PickTeamRowBase"/>).</summary>
+    internal const string TeamBasesTagPrefix = "GC Team Bases ";
+
     /// <summary>Latest the base deal waits after load: carriers are mission units and spawn after
     /// the airbases, so it goes as soon as <see cref="AllBasesIn"/>, or at this if one never does.</summary>
     private const float DealDelaySeconds = 8f;
@@ -110,7 +113,7 @@ internal static class FactionsService
             return;
         }
 
-        if ((activeExtras == 0 && !RandomBases(MissionManager.CurrentMission)) || !MissionManager.IsRunning || NetworkManagerNuclearOption.i == null || !NetworkManagerNuclearOption.i.Server.Active)
+        if ((activeExtras == 0 && !RandomBases(MissionManager.CurrentMission)) || !MissionManager.IsRunning || !NetworkManagerNuclearOption.IsLoaded || !NetworkManagerNuclearOption.i.Server.Active)
         {
             return;
         }
@@ -184,7 +187,7 @@ internal static class FactionsService
             foreach (MissionTag tag in tags)
             {
                 if (tag.Tag != null && tag.Tag.StartsWith(TagPrefix, StringComparison.Ordinal)
-                    && int.TryParse(tag.Tag.Substring(TagPrefix.Length).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+                    && int.TryParse(tag.Tag[TagPrefix.Length..].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
                 {
                     return Mathf.Clamp(value, MinFactions, MaxFactions);
                 }
@@ -303,7 +306,7 @@ internal static class FactionsService
     internal static void SpawnMatchHqs()
     {
         Mission? mission = MissionManager.CurrentMission;
-        if (GameManager.gameState == GameState.Editor || mission == null || NetworkManagerNuclearOption.i == null
+        if (GameManager.gameState == GameState.Editor || mission == null || !NetworkManagerNuclearOption.IsLoaded
             || !NetworkManagerNuclearOption.i.Server.Active || activeExtras > 0)
         {
             return;
@@ -605,7 +608,7 @@ internal static class FactionsService
     {
         Mission? mission = MissionManager.CurrentMission;
         if (mission != null && RequestedCount(mission) - MinFactions > activeExtras
-            && NetworkManagerNuclearOption.i != null && NetworkManagerNuclearOption.i.Server.Active)
+            && NetworkManagerNuclearOption.IsLoaded && NetworkManagerNuclearOption.i.Server.Active)
         {
             SpawnExtras(mission, RequestedCount(mission) - MinFactions);
         }
@@ -708,7 +711,7 @@ internal static class FactionsService
                 if (IsLandBase(airbase))
                 {
                     // Only a base with no depot of its own (within reach of what GiveDepot places).
-                    if (hq.TryGetNearestDepot(airbase.center.position, Mathf.Max(airbase.GetRadius(), 1000f), out _))
+                    if (hq.TryGetNearestDepot(airbase.center.position, out _, Mathf.Max(airbase.GetRadius(), 1000f)))
                     {
                         break;
                     }
@@ -794,6 +797,12 @@ internal static class FactionsService
 
     private static Airbase? PickBase(FactionHQ hq, List<FactionHQ> hqs)
     {
+        Airbase? row = PickTeamRowBase(hq);
+        if (row != null)
+        {
+            return row;
+        }
+
         // Donors keep at least one base: a faction is only asked when it holds two or more.
         FactionHQ? donor = null;
         foreach (FactionHQ other in hqs)
@@ -831,6 +840,56 @@ internal static class FactionsService
         }
 
         return best;
+    }
+
+    /// <summary>
+    /// A map's team rows: a <c>GC Team Bases A, B, C</c> tag (airbase unique names) lists the bases a
+    /// team fills, in order. A faction whose starting teammate holds a base on a row gets that row's
+    /// first free base, so a team starts side by side instead of spread as far apart as the map allows.
+    /// </summary>
+    private static Airbase? PickTeamRowBase(FactionHQ hq)
+    {
+        Mission? mission = MissionManager.CurrentMission;
+        int team = FactionsDiplomacy.TeamOf(mission, hq.faction.factionName);
+        if (team == 0 || mission?.missionSettings?.Tags == null)
+        {
+            return null;
+        }
+
+        foreach (MissionTag tag in mission.missionSettings.Tags)
+        {
+            if (tag.Tag == null || !tag.Tag.StartsWith(TeamBasesTagPrefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            bool ours = false;
+            Airbase? free = null;
+            foreach (string name in tag.Tag[TeamBasesTagPrefix.Length..].Split(','))
+            {
+                if (!FactionRegistry.airbaseLookup.TryGetValue(name.Trim(), out Airbase airbase) || !IsLandBase(airbase))
+                {
+                    continue;
+                }
+
+                FactionHQ? owner = airbase.CurrentHQ;
+                if (owner == null)
+                {
+                    free ??= airbase;
+                }
+                else if (owner != hq && owner.faction != null && FactionsDiplomacy.TeamOf(mission, owner.faction.factionName) == team)
+                {
+                    ours = true;
+                }
+            }
+
+            if (ours && free != null)
+            {
+                return free;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Distance from <paramref name="airbase"/> to the nearest other base anybody holds.</summary>

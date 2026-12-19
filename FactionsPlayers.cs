@@ -67,7 +67,7 @@ internal static class FactionsPlayers
 
     internal static void Tick()
     {
-        NetworkManagerNuclearOption? manager = NetworkManagerNuclearOption.i;
+        NetworkManagerNuclearOption? manager = NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
         if (manager == null)
         {
             return;

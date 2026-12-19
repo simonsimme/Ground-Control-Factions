@@ -47,7 +47,7 @@ internal static class FactionsUnitCapPatches
             foreach (MissionTag tag in mission.missionSettings.Tags)
             {
                 if (tag.Tag != null && tag.Tag.StartsWith(prefix, System.StringComparison.Ordinal)
-                    && float.TryParse(tag.Tag.Substring(prefix.Length).Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
+                    && float.TryParse(tag.Tag[prefix.Length..].Split(' ')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
                 {
                     return Mathf.Clamp(Mathf.RoundToInt(value), 0, max);
                 }

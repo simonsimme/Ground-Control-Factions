@@ -1,7 +1,6 @@
 using HarmonyLib;
 using Mirage;
 using NuclearOption.Networking;
-using NuclearOption.SceneLoading;
 using NuclearOption.UI;
 using UnityEngine;
 
@@ -15,7 +14,7 @@ namespace GroundControlFactions;
 [HarmonyPatch]
 internal static class FactionsPatches
 {
-    [HarmonyPatch(typeof(ClientObjectManager), nameof(ClientObjectManager.PrepareToSpawnSceneObjects))]
+    [HarmonyPatch(typeof(ClientObjectManager), nameof(ClientObjectManager.PrepareToSpawnSceneObjects), typeof(NetworkIdentityFilter))]
     [HarmonyPrefix]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
     private static void PreparePrefix()
@@ -23,27 +22,10 @@ internal static class FactionsPatches
         FactionsService.PrepareSceneHqs();
     }
 
-    [HarmonyPatch(typeof(ServerObjectManager), nameof(ServerObjectManager.SpawnSceneObjects))]
+    [HarmonyPatch(typeof(ServerObjectManager), nameof(ServerObjectManager.SpawnSceneObjects), typeof(NetworkIdentityFilter))]
     [HarmonyPrefix]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
     private static void SpawnPrefix()
-    {
-        FactionsService.HoldServerHqs();
-    }
-
-    // Real matches load through MapLoader, which collects and spawns scene objects itself.
-    [HarmonyPatch(typeof(MapLoader), "ClientSceneSetup")]
-    [HarmonyPrefix]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
-    private static void MapClientPrefix()
-    {
-        FactionsService.PrepareSceneHqs();
-    }
-
-    [HarmonyPatch(typeof(MapLoader), "ServerSceneSetup")]
-    [HarmonyPrefix]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
-    private static void MapServerPrefix()
     {
         FactionsService.HoldServerHqs();
     }
@@ -61,7 +43,7 @@ internal static class FactionsPatches
     [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
     private static void StartMissionPostfix()
     {
-        if (FactionsService.RandomBases(MissionManager.CurrentMission) && NetworkManagerNuclearOption.i != null && NetworkManagerNuclearOption.i.Server.Active)
+        if (FactionsService.RandomBases(MissionManager.CurrentMission) && NetworkManagerNuclearOption.IsLoaded && NetworkManagerNuclearOption.i.Server.Active)
         {
             FactionsRandomBases.CheckNewUnits();
         }

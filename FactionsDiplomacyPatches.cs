@@ -109,6 +109,40 @@ internal static class FactionsDiplomacyPatches
             }
         }
 
+        // A unit that changes sides (a captured base's buildings, Random Bases) stays in every HQ's
+        // tracking database: the game forgets it only for its new owner, not for that owner's friends,
+        // and turrets aim at whatever is tracked with no faction check of their own.
+        [HarmonyPatch(typeof(Unit), nameof(Unit.HQChanged))]
+        [HarmonyPostfix]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
+        private static void ChangedPostfix(Unit __instance, FactionHQ newHQ)
+        {
+            if (!FactionsDiplomacy.Any || newHQ == null)
+            {
+                return;
+            }
+
+            foreach (FactionHQ hq in FactionRegistry.GetAllHQs())
+            {
+                if (hq != null && FactionsDiplomacy.AreFriendly(hq, newHQ))
+                {
+                    hq.DeregisterTrackedUnit(__instance);
+                }
+            }
+        }
+
+        // Ballistic launchers and ship fire control nuke the strategic target list, kept apart from
+        // the tracking database: the game's own forget on a side change drops the tracking entry before
+        // looking it up here, so a captured or dealt building stays a target for its new owner.
+        [HarmonyPatch(typeof(FactionHQ), nameof(FactionHQ.TryGetStrategicTargets))]
+        [HarmonyPrefix]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
+        private static void StrategicPrefix(FactionHQ __instance, List<TrackingInfo> ___strategicTargets)
+        {
+            ___strategicTargets.RemoveAll(t => !t.TryGetUnit(out Unit unit) || unit.disabled || unit.NetworkHQ == null
+                || unit.NetworkHQ == __instance || FactionsDiplomacy.AreFriendly(__instance, unit.NetworkHQ));
+        }
+
         // An ally's units neither capture a base nor hold it for its owner: they are left out of the count.
         [HarmonyPatch(typeof(Capture), "GetInRangeUnits")]
         [HarmonyPostfix]
@@ -133,6 +167,47 @@ internal static class FactionsDiplomacyPatches
             if (!__result && FactionsDiplomacy.Any && FactionRegistry.airbaseLookup.TryGetValue(item.UniqueName, out Airbase airbase))
             {
                 __result = FactionsDiplomacy.AreFriendly(airbase.CurrentHQ, __instance.FactionHQ);
+            }
+        }
+    }
+
+    /// <summary>A capturable building's own control loop (ground vehicles within twice its radius)
+    /// flips it to whoever is not its owner: a friend's vehicles no longer take it.</summary>
+    [HarmonyPatch]
+    private static class BuildingCapturePatch
+    {
+        internal static void CaptureBuilding(Unit building, FactionHQ capturing)
+        {
+            if (building.NetworkHQ == null || !FactionsDiplomacy.AreFriendly(building.NetworkHQ, capturing))
+            {
+                building.NetworkHQ = capturing;
+            }
+        }
+
+        [HarmonyTargetMethod]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
+        private static MethodInfo Target()
+        {
+            // The async method's body is its state machine's MoveNext.
+            System.Type machine = AccessTools.Method(typeof(Building), "CheckForCapture").GetCustomAttribute<System.Runtime.CompilerServices.AsyncStateMachineAttribute>().StateMachineType;
+            return AccessTools.Method(machine, "MoveNext");
+        }
+
+        [HarmonyTranspiler]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("CodeQuality", "IDE0051:Remove unused private members", Justification = "Harmony calls it.")]
+        private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> code)
+        {
+            MethodInfo setter = AccessTools.PropertySetter(typeof(Unit), nameof(Unit.NetworkHQ));
+            MethodInfo guarded = AccessTools.Method(typeof(BuildingCapturePatch), nameof(CaptureBuilding));
+            foreach (CodeInstruction instruction in code)
+            {
+                if (instruction.Calls(setter))
+                {
+                    instruction.opcode = System.Reflection.Emit.OpCodes.Call;
+                    instruction.operand = guarded;
+                }
+
+                yield return instruction;
             }
         }
     }

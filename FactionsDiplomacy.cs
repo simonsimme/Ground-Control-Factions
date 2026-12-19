@@ -321,7 +321,7 @@ internal static class FactionsDiplomacy
 
     internal static void Tick()
     {
-        NetworkManagerNuclearOption? manager = NetworkManagerNuclearOption.i;
+        NetworkManagerNuclearOption? manager = NetworkManagerNuclearOption.IsLoaded ? NetworkManagerNuclearOption.i : null;
         if (manager == null || !registered)
         {
             return;
@@ -431,7 +431,7 @@ internal static class FactionsDiplomacy
             return false;
         }
 
-        string[] words = message.Substring(1).Trim().Split(Space, StringSplitOptions.RemoveEmptyEntries);
+        string[] words = message[1..].Trim().Split(Space, StringSplitOptions.RemoveEmptyEntries);
         string command = words.Length > 0 ? words[0].ToUpperInvariant() : string.Empty;
         string argument = words.Length > 1 ? words[1] : string.Empty;
         int minutes = words.Length > 2 && int.TryParse(words[2], out int m) ? m : 10;
@@ -531,7 +531,7 @@ internal static class FactionsDiplomacy
 
     private static bool IsHost()
     {
-        return NetworkManagerNuclearOption.i != null && NetworkManagerNuclearOption.i.Server != null && NetworkManagerNuclearOption.i.Server.Active;
+        return NetworkManagerNuclearOption.IsLoaded && NetworkManagerNuclearOption.i.Server != null && NetworkManagerNuclearOption.i.Server.Active;
     }
 
     private static string? SignOrPropose(FactionHQ mine, FactionHQ other, Kind kind, int minutes)
@@ -1023,7 +1023,7 @@ internal static class FactionsDiplomacy
 
     private static string Clip(string? text)
     {
-        return text == null ? string.Empty : text.Length > MaxTextLength ? text.Substring(0, MaxTextLength) : text;
+        return text == null ? string.Empty : text.Length > MaxTextLength ? text[..MaxTextLength] : text;
     }
 
     private static byte[] Clip(byte[]? ink)
@@ -1069,7 +1069,7 @@ internal static class FactionsDiplomacy
         Enabled = parts[0] == "1";
         for (int i = 1; i < parts.Length; i++)
         {
-            string[] names = parts[i].Substring(1).Split('|');
+            string[] names = parts[i][1..].Split('|');
             if (parts[i][0] == '+' && names.Length == 2)
             {
                 Alliances.Add(Key(names[0], names[1]));
@@ -1252,6 +1252,7 @@ internal static class FactionsDiplomacy
     }
 
     /// <summary>Allies show as friends on the local map: when the alliances change, recolour every
+    /// icon by redrawing the map.</summary>
     private static void RedrawMap()
     {
         // Declared wars are in the key too: a teammate's airbases leave the map when war is declared.

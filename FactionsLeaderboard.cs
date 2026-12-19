@@ -156,7 +156,7 @@ internal sealed class FactionsLeaderboard : MonoBehaviour
 
         FactionHQ[] hqs = FactionRegistry.GetSortedHQs();
         List<LeaderboardFactionItem> grown = new(displays);
-        LeaderboardFactionItem template = displays[displays.Length - 1];
+        LeaderboardFactionItem template = displays[^1];
         while (grown.Count < hqs.Length)
         {
             LeaderboardFactionItem copy = Instantiate(template, template.transform.parent);

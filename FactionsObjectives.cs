@@ -32,7 +32,7 @@ internal static class FactionsObjectives
     internal static void GiveCaptureObjectives()
     {
         MissionRunner? runner = MissionManager.Runner;
-        if (runner == null || !FactionsApi.IsMultiFaction || NetworkManagerNuclearOption.i == null
+        if (runner == null || !FactionsApi.IsMultiFaction || !NetworkManagerNuclearOption.IsLoaded
             || !NetworkManagerNuclearOption.i.Server.Active)
         {
             return;

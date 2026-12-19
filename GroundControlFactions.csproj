@@ -3,13 +3,14 @@
        on the base game with the stock AI; Ground Control RTS picks it up when both are installed
        (Core/CommanderFactionsBridge.cs there). Build: dotnet build -c Release -p:GameDir=... -->
   <PropertyGroup>
-    <TargetFramework>net472</TargetFramework>
+    <!-- Unity 6 engine modules target netstandard 2.1 (CS1705 on net472); the game's Mono loads it as is. -->
+    <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>GroundControlFactions</AssemblyName>
     <RootNamespace>GroundControlFactions</RootNamespace>
-    <Version>1.0.0.7</Version>
+    <Version>1.0.0.8</Version>
     <EnableSourceLink>false</EnableSourceLink>
     <AnalysisLevel>latest-all</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
